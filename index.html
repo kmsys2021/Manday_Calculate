@@ -1,1 +1,381 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#1e293b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>현장 공수(Man-Day) 관리</title>
+<style>
+  :root {
+    --bg: #f1f5f9;
+    --surface: #ffffff;
+    --border: #cbd5e1;
+    --primary: #0f172a;
+    --accent: #2563eb;
+    --accent-light: #dbeafe;
+    --text: #1e293b;
+    --muted: #64748b;
+    --danger: #dc2626;
+  }
+  * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Malgun Gothic", sans-serif; }
+  body { margin: 0; background: var(--bg); color: var(--text); padding-bottom: 70px; }
+  
+  header {
+    background: var(--primary); color: #fff; padding: 14px 16px;
+    font-size: 17px; font-weight: 700; display: flex; justify-content: space-between; align-items: center;
+    position: sticky; top: 0; z-index: 10;
+  }
+  header span.sub { font-size: 12px; font-weight: 400; color: #94a3b8; }
 
+  .tabs {
+    display: flex; background: var(--surface); border-bottom: 1px solid var(--border);
+    position: sticky; top: 49px; z-index: 9;
+  }
+  .tab {
+    flex: 1; padding: 12px 0; text-align: center; font-weight: 600; font-size: 14px;
+    color: var(--muted); border-bottom: 3px solid transparent; cursor: pointer;
+  }
+  .tab.active { color: var(--accent); border-bottom-color: var(--accent); background: #f8fafc; }
+
+  .container { padding: 12px; max-width: 600px; margin: 0 auto; }
+  .card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 6px;
+    padding: 14px; margin-bottom: 12px;
+  }
+  .card-title { font-size: 14px; font-weight: 700; margin-bottom: 10px; color: var(--primary); border-bottom: 1px solid #e2e8f0; padding-bottom: 6px; }
+
+  .form-group { margin-bottom: 12px; }
+  label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
+  input[type="date"], input[type="text"], input[type="number"], input[type="month"], select {
+    width: 100%; padding: 10px; border: 1px solid var(--border); border-radius: 4px;
+    font-size: 15px; background: #fff; color: var(--text);
+  }
+
+  .chip-group { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+  .chip {
+    padding: 6px 10px; background: #e2e8f0; border-radius: 4px; font-size: 13px;
+    cursor: pointer; border: 1px solid transparent; user-select: none;
+  }
+  .chip.selected { background: var(--accent-light); border-color: var(--accent); color: var(--accent); font-weight: 700; }
+
+  .md-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .md-btn {
+    padding: 10px 0; text-align: center; border: 1px solid var(--border); border-radius: 4px;
+    background: #f8fafc; font-weight: 700; font-size: 14px; cursor: pointer;
+  }
+  .md-btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+  .btn-primary {
+    width: 100%; padding: 13px; background: var(--accent); color: #fff; border: none;
+    border-radius: 4px; font-size: 16px; font-weight: 700; cursor: pointer; margin-top: 4px;
+  }
+  .btn-primary:active { opacity: 0.9; }
+  .btn-sub {
+    padding: 8px 12px; background: #334155; color: #fff; border: none; border-radius: 4px;
+    font-size: 13px; font-weight: 600; cursor: pointer;
+  }
+
+  .stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+  .stat-box { background: #f8fafc; border: 1px solid var(--border); border-radius: 4px; padding: 10px; text-align: center; }
+  .stat-label { font-size: 12px; color: var(--muted); }
+  .stat-val { font-size: 20px; font-weight: 800; color: var(--accent); margin-top: 2px; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { border-bottom: 1px solid #e2e8f0; padding: 8px 6px; text-align: left; }
+  th { background: #f8fafc; color: var(--muted); font-weight: 600; }
+  td.num, th.num { text-align: right; }
+  .del-btn { color: var(--danger); background: none; border: 1px solid #fecaca; border-radius: 3px; padding: 2px 6px; font-size: 11px; }
+
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+
+<header>
+  <div>현장 공수 관리</div>
+  <span class="sub" id="headerSummary">이번달 0.0일</span>
+</header>
+
+<div class="tabs">
+  <div class="tab active" onclick="switchTab('input')">공수 입력</div>
+  <div class="tab" onclick="switchTab('list')">이력 조회</div>
+  <div class="tab" onclick="switchTab('stats')">통계 · 백업</div>
+</div>
+
+<div class="container">
+  <!-- 1. 입력 탭 -->
+  <div id="tab-input">
+    <div class="card">
+      <div class="card-title">작업 일지 등록</div>
+      <div class="form-group">
+        <label>작업 일자</label>
+        <input type="date" id="workDate">
+      </div>
+      <div class="form-group">
+        <label>현장명 (최근 현장 원터치 선택 가능)</label>
+        <input type="text" id="siteName" placeholder="예: 화성 2라인 로봇티칭">
+        <div class="chip-group" id="recentSites"></div>
+      </div>
+      <div class="form-group">
+        <label>작업 공수 (Man-Day)</label>
+        <div class="md-grid">
+          <div class="md-btn" onclick="selectMd(0.5, this)">0.5일</div>
+          <div class="md-btn active" onclick="selectMd(1.0, this)">1.0일</div>
+          <div class="md-btn" onclick="selectMd(1.5, this)">1.5일</div>
+          <div class="md-btn" onclick="selectMd('custom', this)">직접입력</div>
+        </div>
+        <input type="number" id="customMd" step="0.1" min="0.1" placeholder="공수 직접 입력 (예: 1.2)" class="hidden" style="margin-top:8px;">
+      </div>
+      <div class="form-group">
+        <label>작업 내용 / 비고 (선택)</label>
+        <input type="text" id="memo" placeholder="예: YRC1000 I/O 시운전, 야간 잔업">
+      </div>
+      <button class="btn-primary" onclick="saveRecord()">기록 저장</button>
+    </div>
+
+    <div class="card">
+      <div class="card-title">최근 등록 내역 (5건)</div>
+      <table>
+        <thead><tr><th>일자</th><th>현장명</th><th class="num">공수</th></tr></thead>
+        <tbody id="recentTable"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- 2. 조회 탭 -->
+  <div id="tab-list" class="hidden">
+    <div class="card">
+      <div class="card-title">조회 조건</div>
+      <div style="display:flex; gap:8px;">
+        <input type="month" id="filterMonth" onchange="renderList()">
+        <select id="filterSite" onchange="renderList()"><option value="">전체 현장</option></select>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title" id="listSummary">조회 결과: 0일</div>
+      <table>
+        <thead><tr><th>일자</th><th>현장 / 비고</th><th class="num">공수</th><th></th></tr></thead>
+        <tbody id="fullTable"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- 3. 통계 및 백업 탭 -->
+  <div id="tab-stats" class="hidden">
+    <div class="stat-grid">
+      <div class="stat-box">
+        <div class="stat-label">선택 월 총 공수</div>
+        <div class="stat-val" id="statMonthMd">0.0일</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label">전체 누적 공수</div>
+        <div class="stat-val" id="statTotalMd">0.0일</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">현장별 누적 공수 (전체)</div>
+      <table>
+        <thead><tr><th>현장명</th><th class="num">작업횟수</th><th class="num">합계(일)</th></tr></thead>
+        <tbody id="siteStatTable"></tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <div class="card-title">월별 추이</div>
+      <table>
+        <thead><tr><th>연-월</th><th class="num">작업일수</th><th class="num">합계(일)</th></tr></thead>
+        <tbody id="monthStatTable"></tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <div class="card-title">데이터 백업 (엑셀 CSV)</div>
+      <div style="display:flex; gap:8px;">
+        <button class="btn-sub" style="flex:1;" onclick="exportCSV()">CSV 파일 다운로드</button>
+        <button class="btn-sub" style="background:#dc2626;" onclick="clearAllData()">전체 초기화</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const STORAGE_KEY = 'kmsys_manday_records_v1';
+  let selectedMd = 1.0;
+
+  // 초기화
+  window.onload = () => {
+    const today = new Date().toISOString().split('T')[0];
+    document.getElementById('workDate').value = today;
+    document.getElementById('filterMonth').value = today.slice(0, 7);
+    refreshAll();
+  };
+
+  function getRecords() {
+    return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+  }
+
+  function saveRecords(list) {
+    list.sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+  }
+
+  function switchTab(tab) {
+    ['input', 'list', 'stats'].forEach(t => {
+      document.getElementById('tab-' + t).classList.toggle('hidden', t !== tab);
+    });
+    document.querySelectorAll('.tab').forEach((el, idx) => {
+      el.classList.toggle('active', ['input', 'list', 'stats'][idx] === tab);
+    });
+    refreshAll();
+  }
+
+  function selectMd(val, el) {
+    document.querySelectorAll('.md-btn').forEach(b => b.classList.remove('active'));
+    el.classList.add('active');
+    const customInput = document.getElementById('customMd');
+    if (val === 'custom') {
+      customInput.classList.remove('hidden');
+      customInput.focus();
+      selectedMd = 'custom';
+    } else {
+      customInput.classList.add('hidden');
+      selectedMd = val;
+    }
+  }
+
+  function saveRecord() {
+    const date = document.getElementById('workDate').value;
+    const site = document.getElementById('siteName').value.trim();
+    const memo = document.getElementById('memo').value.trim();
+    let md = selectedMd === 'custom' ? parseFloat(document.getElementById('customMd').value) : selectedMd;
+
+    if (!date) return alert('날짜를 선택하세요.');
+    if (!site) return alert('현장명을 입력하세요.');
+    if (!md || md <= 0) return alert('올바른 공수를 입력하세요.');
+
+    const records = getRecords();
+    records.push({ id: Date.now(), date, site, md: Math.round(md * 10) / 10, memo });
+    saveRecords(records);
+
+    document.getElementById('memo').value = '';
+    refreshAll();
+    alert(`[${date}] ${site} (${md}일) 저장 완료`);
+  }
+
+  function deleteRecord(id) {
+    if (!confirm('이 기록을 삭제할까요?')) return;
+    const records = getRecords().filter(r => r.id !== id);
+    saveRecords(records);
+    refreshAll();
+  }
+
+  function refreshAll() {
+    const records = getRecords();
+    const curMonth = new Date().toISOString().slice(0, 7);
+    const curMonthSum = records.filter(r => r.date.startsWith(curMonth)).reduce((s, r) => s + r.md, 0);
+    document.getElementById('headerSummary').innerText = `이번달 ${curMonthSum.toFixed(1)}일`;
+
+    // 최근 현장 칩(최대 6개)
+    const sites = [...new Set(records.map(r => r.site))].slice(0, 6);
+    const chipBox = document.getElementById('recentSites');
+    chipBox.innerHTML = sites.map(s => `<div class="chip" onclick="document.getElementById('siteName').value='${s}'">${s}</div>`).join('');
+
+    // 현장 필터 드롭다운 갱신
+    const allSites = [...new Set(records.map(r => r.site))].sort();
+    const filterSite = document.getElementById('filterSite');
+    const prevVal = filterSite.value;
+    filterSite.innerHTML = '<option value="">전체 현장</option>' + allSites.map(s => `<option value="${s}">${s}</option>`).join('');
+    filterSite.value = prevVal;
+
+    // 최근 5건
+    document.getElementById('recentTable').innerHTML = records.slice(0, 5).map(r => `
+      <tr>
+        <td>${r.date.slice(5)}</td>
+        <td><strong>${r.site}</strong><br><span style="color:#64748b;font-size:11px;">${r.memo}</span></td>
+        <td class="num"><strong>${r.md.toFixed(1)}</strong></td>
+      </tr>
+    `).join('') || '<tr><td colspan="3" style="text-align:center;color:#94a3b8;">기록 없음</td></tr>';
+
+    renderList();
+    renderStats();
+  }
+
+  function renderList() {
+    const records = getRecords();
+    const m = document.getElementById('filterMonth').value;
+    const s = document.getElementById('filterSite').value;
+
+    const filtered = records.filter(r => (!m || r.date.startsWith(m)) && (!s || r.site === s));
+    const sum = filtered.reduce((acc, r) => acc + r.md, 0);
+    document.getElementById('listSummary').innerText = `조회 결과: ${filtered.length}건 / 총 ${sum.toFixed(1)}일`;
+
+    document.getElementById('fullTable').innerHTML = filtered.map(r => `
+      <tr>
+        <td>${r.date.slice(5)}</td>
+        <td><strong>${r.site}</strong>${r.memo ? `<br><span style="color:#64748b;font-size:11px;">${r.memo}</span>` : ''}</td>
+        <td class="num"><strong>${r.md.toFixed(1)}</strong></td>
+        <td class="num"><button class="del-btn" onclick="deleteRecord(${r.id})">삭제</button></td>
+      </tr>
+    `).join('') || '<tr><td colspan="4" style="text-align:center;color:#94a3b8;">해당 내역 없음</td></tr>';
+  }
+
+  function renderStats() {
+    const records = getRecords();
+    const m = document.getElementById('filterMonth').value;
+    const monthSum = records.filter(r => !m || r.date.startsWith(m)).reduce((s, r) => s + r.md, 0);
+    const totalSum = records.reduce((s, r) => s + r.md, 0);
+
+    document.getElementById('statMonthMd').innerText = `${monthSum.toFixed(1)}일`;
+    document.getElementById('statTotalMd').innerText = `${totalSum.toFixed(1)}일`;
+
+    // 현장별 집계
+    const siteMap = {};
+    records.forEach(r => {
+      if (!siteMap[r.site]) siteMap[r.site] = { count: 0, md: 0 };
+      siteMap[r.site].count++;
+      siteMap[r.site].md += r.md;
+    });
+    document.getElementById('siteStatTable').innerHTML = Object.entries(siteMap)
+      .sort((a, b) => b[1].md - a[1].md)
+      .map(([site, v]) => `<tr><td>${site}</td><td class="num">${v.count}회</td><td class="num"><strong>${v.md.toFixed(1)}</strong></td></tr>`)
+      .join('') || '<tr><td colspan="3" style="text-align:center;color:#94a3b8;">데이터 없음</td></tr>';
+
+    // 월별 집계
+    const monthMap = {};
+    records.forEach(r => {
+      const ym = r.date.slice(0, 7);
+      if (!monthMap[ym]) monthMap[ym] = { count: 0, md: 0 };
+      monthMap[ym].count++;
+      monthMap[ym].md += r.md;
+    });
+    document.getElementById('monthStatTable').innerHTML = Object.entries(monthMap)
+      .sort((a, b) => b[0].localeCompare(a[0]))
+      .map(([ym, v]) => `<tr><td>${ym}</td><td class="num">${v.count}건</td><td class="num"><strong>${v.md.toFixed(1)}</strong></td></tr>`)
+      .join('') || '<tr><td colspan="3" style="text-align:center;color:#94a3b8;">데이터 없음</td></tr>';
+  }
+
+  function exportCSV() {
+    const records = getRecords();
+    if (!records.length) return alert('내보낼 데이터가 없습니다.');
+    const bom = '\uFEFF';
+    const csv = bom + '작업일자,현장명,공수(일),비고\n' +
+      records.map(r => `${r.date},"${r.site.replace(/"/g, '""')}",${r.md},"${(r.memo || '').replace(/"/g, '""')}"`).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `현장공수기록_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+  }
+
+  function clearAllData() {
+    if (confirm('모든 작업 기록을 삭제하시겠습니까? (백업 CSV를 먼저 다운로드하세요)')) {
+      localStorage.removeItem(STORAGE_KEY);
+      refreshAll();
+    }
+  }
+</script>
+</body>
+</html>
