@@ -50,7 +50,7 @@
   label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
   input[type="date"], input[type="text"], input[type="number"], input[type="month"], select {
     width: 100%; padding: 10px; border: 1px solid var(--border); border-radius: 4px;
-    font-size: 15px; background: #fff; color: var(--text);
+    font-size: 14px; background: #fff; color: var(--text);
   }
 
   .chip-group { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
@@ -76,6 +76,13 @@
     padding: 8px 12px; background: #334155; color: #fff; border: none; border-radius: 4px;
     font-size: 13px; font-weight: 600; cursor: pointer;
   }
+  .btn-outline {
+    padding: 6px 10px; background: #f8fafc; color: var(--text); border: 1px solid var(--border);
+    border-radius: 4px; font-size: 12px; font-weight: 600; cursor: pointer;
+  }
+
+  .date-range-row { display: flex; align-items: center; gap: 6px; }
+  .date-range-row input[type="date"] { flex: 1; min-width: 0; padding: 8px; }
 
   .stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
   .stat-box { background: #f8fafc; border: 1px solid var(--border); border-radius: 4px; padding: 10px; text-align: center; }
@@ -164,10 +171,25 @@
 
   <!-- 3. 통계 및 백업 탭 -->
   <div id="tab-stats" class="hidden">
+    <div class="card">
+      <div class="card-title" style="display:flex; justify-content:space-between; align-items:center;">
+        <span>통계 조회 기간</span>
+        <div style="display:flex; gap:4px;">
+          <button class="btn-outline" onclick="setStatPreset('month')">이번달</button>
+          <button class="btn-outline" onclick="setStatPreset('all')">전체</button>
+        </div>
+      </div>
+      <div class="date-range-row">
+        <input type="date" id="statStartDate" onchange="renderStats()">
+        <span style="color:var(--muted); font-weight:700;">~</span>
+        <input type="date" id="statEndDate" onchange="renderStats()">
+      </div>
+    </div>
+
     <div class="stat-grid">
       <div class="stat-box">
-        <div class="stat-label">선택 월 총 공수</div>
-        <div class="stat-val" id="statMonthMd">0.0일</div>
+        <div class="stat-label">조회 기간 공수</div>
+        <div class="stat-val" id="statRangeMd">0.0일</div>
       </div>
       <div class="stat-box">
         <div class="stat-label">전체 누적 공수</div>
@@ -176,7 +198,7 @@
     </div>
 
     <div class="card">
-      <div class="card-title">현장별 누적 공수 (전체)</div>
+      <div class="card-title">현장별 공수 (조회 기간)</div>
       <table>
         <thead><tr><th>현장명</th><th class="num">작업횟수</th><th class="num">합계(일)</th></tr></thead>
         <tbody id="siteStatTable"></tbody>
@@ -184,7 +206,7 @@
     </div>
 
     <div class="card">
-      <div class="card-title">월별 추이</div>
+      <div class="card-title">월별 추이 (조회 기간)</div>
       <table>
         <thead><tr><th>연-월</th><th class="num">작업일수</th><th class="num">합계(일)</th></tr></thead>
         <tbody id="monthStatTable"></tbody>
@@ -205,11 +227,11 @@
   const STORAGE_KEY = 'kmsys_manday_records_v1';
   let selectedMd = 1.0;
 
-  // 초기화
   window.onload = () => {
     const today = new Date().toISOString().split('T')[0];
     document.getElementById('workDate').value = today;
     document.getElementById('filterMonth').value = today.slice(0, 7);
+    setStatPreset('month', false);
     refreshAll();
   };
 
@@ -272,25 +294,36 @@
     refreshAll();
   }
 
+  function setStatPreset(type, shouldRender = true) {
+    const startEl = document.getElementById('statStartDate');
+    const endEl = document.getElementById('statEndDate');
+    if (type === 'month') {
+      const today = new Date().toISOString().split('T')[0];
+      startEl.value = today.slice(0, 7) + '-01';
+      endEl.value = today;
+    } else {
+      startEl.value = '';
+      endEl.value = '';
+    }
+    if (shouldRender) renderStats();
+  }
+
   function refreshAll() {
     const records = getRecords();
     const curMonth = new Date().toISOString().slice(0, 7);
     const curMonthSum = records.filter(r => r.date.startsWith(curMonth)).reduce((s, r) => s + r.md, 0);
     document.getElementById('headerSummary').innerText = `이번달 ${curMonthSum.toFixed(1)}일`;
 
-    // 최근 현장 칩(최대 6개)
     const sites = [...new Set(records.map(r => r.site))].slice(0, 6);
     const chipBox = document.getElementById('recentSites');
     chipBox.innerHTML = sites.map(s => `<div class="chip" onclick="document.getElementById('siteName').value='${s}'">${s}</div>`).join('');
 
-    // 현장 필터 드롭다운 갱신
     const allSites = [...new Set(records.map(r => r.site))].sort();
     const filterSite = document.getElementById('filterSite');
     const prevVal = filterSite.value;
     filterSite.innerHTML = '<option value="">전체 현장</option>' + allSites.map(s => `<option value="${s}">${s}</option>`).join('');
     filterSite.value = prevVal;
 
-    // 최근 5건
     document.getElementById('recentTable').innerHTML = records.slice(0, 5).map(r => `
       <tr>
         <td>${r.date.slice(5)}</td>
@@ -324,16 +357,18 @@
 
   function renderStats() {
     const records = getRecords();
-    const m = document.getElementById('filterMonth').value;
-    const monthSum = records.filter(r => !m || r.date.startsWith(m)).reduce((s, r) => s + r.md, 0);
+    const start = document.getElementById('statStartDate').value;
+    const end = document.getElementById('statEndDate').value;
+
+    const ranged = records.filter(r => (!start || r.date >= start) && (!end || r.date <= end));
+    const rangeSum = ranged.reduce((s, r) => s + r.md, 0);
     const totalSum = records.reduce((s, r) => s + r.md, 0);
 
-    document.getElementById('statMonthMd').innerText = `${monthSum.toFixed(1)}일`;
+    document.getElementById('statRangeMd').innerText = `${rangeSum.toFixed(1)}일`;
     document.getElementById('statTotalMd').innerText = `${totalSum.toFixed(1)}일`;
 
-    // 현장별 집계
     const siteMap = {};
-    records.forEach(r => {
+    ranged.forEach(r => {
       if (!siteMap[r.site]) siteMap[r.site] = { count: 0, md: 0 };
       siteMap[r.site].count++;
       siteMap[r.site].md += r.md;
@@ -341,11 +376,10 @@
     document.getElementById('siteStatTable').innerHTML = Object.entries(siteMap)
       .sort((a, b) => b[1].md - a[1].md)
       .map(([site, v]) => `<tr><td>${site}</td><td class="num">${v.count}회</td><td class="num"><strong>${v.md.toFixed(1)}</strong></td></tr>`)
-      .join('') || '<tr><td colspan="3" style="text-align:center;color:#94a3b8;">데이터 없음</td></tr>';
+      .join('') || '<tr><td colspan="3" style="text-align:center;color:#94a3b8;">해당 기간 데이터 없음</td></tr>';
 
-    // 월별 집계
     const monthMap = {};
-    records.forEach(r => {
+    ranged.forEach(r => {
       const ym = r.date.slice(0, 7);
       if (!monthMap[ym]) monthMap[ym] = { count: 0, md: 0 };
       monthMap[ym].count++;
@@ -354,7 +388,7 @@
     document.getElementById('monthStatTable').innerHTML = Object.entries(monthMap)
       .sort((a, b) => b[0].localeCompare(a[0]))
       .map(([ym, v]) => `<tr><td>${ym}</td><td class="num">${v.count}건</td><td class="num"><strong>${v.md.toFixed(1)}</strong></td></tr>`)
-      .join('') || '<tr><td colspan="3" style="text-align:center;color:#94a3b8;">데이터 없음</td></tr>';
+      .join('') || '<tr><td colspan="3" style="text-align:center;color:#94a3b8;">해당 기간 데이터 없음</td></tr>';
   }
 
   function exportCSV() {
